@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airport Game Clock</title>
+<meta name="claude:search" content="A tabletop airport game dashboard with a split-flap game clock, a departures sign listing upcoming flights marked scheduled, boarding or flying, and a form to schedule flights with airport search, times and a person color. Plays synthesized sounds: board flaps, clock ticks, hourly chimes and boarding calls, and the signs flicker now and then like an old display. Each flight shows On time or Late, and flights leaving within the hour glow. The scheduling form shows the current game day and time and fills in landing times from standard route times set in Settings. Warm beige departure-board look for tablets.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --page:#efe5d2; --ink:#3a2e26; --muted:#6e5f4e; --panel:#f8f1e3; --line:#d6c7aa;
+  --board:#dccdae; --flap:#3a2e26; --flap-edge:#1f1812; --amber:#3a2e26; --amber-dim:#6b5638; --digit:#f4d58d;
+  --accent:#7a4a24; --err:#a3341a;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--page:#231b15;--ink:#efe3cc;--muted:#b3a58f;--panel:#2d241c;--line:#43372b;--accent:#e0a766;--board:#3a2f25;--flap:#1f1812;--flap-edge:#0f0b08;--amber:#f4d58d;--amber-dim:#b79f6e;--err:#ff9f86}
+}
+:root[data-theme="dark"]{--page:#231b15;--ink:#efe3cc;--muted:#b3a58f;--panel:#2d241c;--line:#43372b;--accent:#e0a766;--board:#3a2f25;--flap:#1f1812;--flap-edge:#0f0b08;--amber:#f4d58d;--amber-dim:#b79f6e;--err:#ff9f86}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--page);color:var(--ink);font:400 16px/1.5 Barlow,system-ui,sans-serif;min-height:100vh}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
+h1{font:700 22px/1.2 "Barlow Condensed",system-ui,sans-serif;margin:8px 0 16px;letter-spacing:.02em}
+h2{font:700 18px/1.2 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.layout{display:grid;gap:16px}
+.left{display:grid;gap:14px}
+
+/* clock */
+.board{background:var(--board);border-radius:10px;padding:18px 14px 16px;border:1px solid var(--flap-edge)}
+.board-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--amber-dim);font:500 15px "Barlow Condensed",sans-serif;margin-bottom:12px}
+.board-head .day{color:var(--amber);font-weight:700;font-size:18px}
+.time{display:flex;justify-content:center;align-items:center;gap:6px}
+.flap{position:relative;width:min(21vw,86px);aspect-ratio:3/4;background:var(--flap);border-radius:6px;display:grid;place-items:center;
+  font:700 min(25vw,104px)/1 "Barlow Condensed",system-ui,sans-serif;color:var(--digit);box-shadow:inset 0 0 0 1px var(--flap-edge);overflow:hidden;font-variant-numeric:tabular-nums}
+.flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--flap-edge)}
+.flap.flip span{animation:flip .22s ease-out}
+@keyframes flip{from{transform:scaleY(.1);opacity:.4}to{transform:scaleY(1);opacity:1}}
+.colon{color:var(--amber);font:700 min(18vw,72px)/1 "Barlow Condensed",sans-serif;padding:0 2px;transform:translateY(-4px)}
+.colon.off{opacity:.25}
+.rate{margin:14px 0 0;text-align:center;color:var(--amber-dim);font:500 15px "Barlow Condensed",sans-serif}
+
+/* controls */
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+label{display:block;font-weight:500;margin-bottom:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=number],input[type=time],input[type=text],select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px;width:120px}
+button{font:500 16px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--page);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] button.primary{color:#2a1d12}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) button.primary{color:#2a1d12}}
+button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);font-size:14px;margin:8px 0 0}
+.presets{margin-top:10px}
+#sndVol{width:100%;max-width:320px;min-height:44px;accent-color:var(--accent)}.gear{display:inline-flex;align-items:center;gap:8px}
+.schedule{width:100%;min-height:60px;font:700 22px "Barlow Condensed",sans-serif;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;gap:10px}
+
+/* dialogs */
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--ink);padding:16px;width:min(92vw,460px);max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(30,20,10,.5)}
+.dhead{display:flex;justify-content:space-between;align-items:center}
+.dhead h2{font-size:22px;margin:0}
+.dhead + section{margin-top:12px}
+#flightDialog{width:min(96vw,1040px);overflow:auto;max-height:94vh}
+#flightDialog .dhead{position:sticky;top:0;z-index:6;background:var(--page);margin:-16px -16px 0;padding:16px 16px 8px}
+#flightDialog .err{margin:0;min-height:1.5em}
+.nowclock{display:inline-flex;align-items:baseline;gap:8px;margin-top:6px;padding:3px 12px;border-radius:6px;background:var(--flap);color:var(--digit);font:700 20px/1.2 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.nowclock span{font-size:15px;color:#cdb98c}
+.nowclock{white-space:nowrap}
+.pairs{list-style:none;margin:8px 0 0;padding:0}
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.pr .codes{font:700 20px/1.2 "Barlow Condensed",sans-serif}
+.pr .aname{display:block}
+.pr select{width:112px;flex:none}
+.std{min-height:1.5em;margin:8px 0 0;color:var(--ink)}
+.std button{min-height:40px;padding:0 12px;margin-left:8px;font-size:15px}
+#flightDialog .dhead{flex-wrap:wrap;gap:10px}
+
+/* flight form */
+.fgrid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+.fcol{display:grid;gap:14px;align-content:start;min-width:0}
+@media (min-width:820px){.fgrid{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px 28px}}
+.field{min-width:0;position:relative}
+.field input,.field select{width:100%}
+.span2{grid-column:1/-1}
+
+.combo ul{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:230px;overflow:auto;z-index:5;box-shadow:0 10px 24px rgba(40,25,10,.3)}
+.combo li{padding:8px 10px;min-height:44px;display:flex;gap:10px;align-items:baseline;border-radius:6px;cursor:pointer}
+.combo li[aria-selected=true]{background:var(--board)}
+.code{font:700 19px "Barlow Condensed",sans-serif;min-width:40px}
+.aname{color:var(--muted);font-size:14px}
+.nomatch{padding:12px 10px;color:var(--muted)}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:12px;margin-top:6px;padding:6px}
+.sw{width:100%;min-width:44px;aspect-ratio:1;border-radius:50%;border:2px solid rgba(128,110,90,.7);padding:0;cursor:pointer;display:grid;place-items:center}
+.sw.none{background:var(--page);border-style:dashed;color:var(--muted);font:700 14px "Barlow Condensed",sans-serif}
+.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--page),0 0 0 6px var(--ink)}
+.err{color:var(--err);font-weight:500;margin:12px 0 0;min-height:1.5em}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.dur{color:var(--muted);font-size:14px;margin:6px 0 0;min-height:1.4em}
+.readouts{display:flex;gap:12px;margin-bottom:10px}
+.readouts div{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+.rl{display:block;color:var(--muted);font-size:14px}
+.readouts b{font:700 32px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.tl{position:relative;height:104px;background:var(--panel);border:1px solid var(--line);border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;overflow:hidden}
+.tl-ticks{position:absolute;inset:0;pointer-events:none}
+.tk-i{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--line)}
+.tk-i span{position:absolute;bottom:6px;left:0;transform:translateX(-50%);font:500 14px "Barlow Condensed",sans-serif;color:var(--muted)}
+.tl-seg{position:absolute;top:34px;height:14px;border-radius:7px;background:var(--accent);cursor:grab}
+.tl-seg.wrap{opacity:.55}
+.tl-h{position:absolute;top:21px;width:40px;height:40px;min-height:40px;margin-left:-20px;padding:0;border-radius:50%;border:3px solid var(--panel);display:grid;place-items:center;font-size:20px;line-height:1;z-index:2;cursor:grab}
+.tl-h.tk{background:var(--accent);color:var(--page)}
+.tl-h.ld{background:var(--ink);color:var(--page)}
+@media (max-width:560px){.tk-i:not(.m3) span{display:none}}
+
+/* departures sign */
+.sign{background:var(--flap);color:var(--digit);border-radius:10px;border:1px solid var(--flap-edge);padding:16px 16px 8px}
+.sign-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.sign-head h2{font-size:26px;margin:0;color:var(--digit)}
+.sign-head span{color:#cdb98c;font:500 16px "Barlow Condensed",sans-serif}
+.flights{list-style:none;margin:0;padding:0}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:6px 14px;align-items:start;padding:12px 0;border-top:1px solid rgba(244,213,141,.2)}
+.route{min-width:0}
+.leg{display:flex;align-items:baseline;gap:8px;font:700 23px/1.2 "Barlow Condensed",sans-serif}
+.leg .ar{color:#cdb98c;width:20px;flex:none;text-align:center}
+.leg .c{background:rgba(244,213,141,.16);color:var(--digit);border-radius:6px;padding:0 8px;font-size:19px;min-width:48px;text-align:center;flex:none}
+.leg .nm{min-width:0}
+.leg .tm{font:700 32px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;min-width:70px;flex:none}
+.leg .nd{font:700 15px "Barlow Condensed",sans-serif;background:rgba(244,213,141,.16);color:var(--digit);border-radius:999px;padding:1px 10px;flex:none;align-self:center}
+.meta{display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap}
+.side{display:grid;gap:8px;min-width:0}
+.side .pill{width:100%}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.t{font:700 34px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.dest{font:700 25px/1.1 "Barlow Condensed",sans-serif}
+.sub{font:700 28px/1 "Barlow Condensed",sans-serif;color:var(--digit);margin-left:4px}
+.dot{width:104px;min-height:44px;height:44px;padding:0 4px;border:0;background:transparent;display:flex;align-items:center;justify-content:flex-start;border-radius:22px}
+.dotc{width:26px;height:26px;flex:none;border-radius:50%;border:2px solid #cdb98c;display:block;margin-left:-10px;box-shadow:0 0 0 2px var(--flap)}
+.dotc:first-child{margin-left:0}
+.dotc.none{border-style:dashed;border-color:rgba(244,213,141,.55);display:grid;place-items:center;color:#cdb98c;font:700 18px/1 "Barlow Condensed",sans-serif;box-shadow:none}
+.more{margin-left:6px;color:#cdb98c;font:700 16px "Barlow Condensed",sans-serif}
+.dot:focus-visible,.act:focus-visible{outline-color:var(--digit)}
+.pill{display:inline-flex;justify-content:center;min-width:104px;padding:5px 12px;border-radius:999px;font:700 17px "Barlow Condensed",sans-serif;color:#2a1d12}
+.s-scheduled{background:#cdb98c}.s-boarding{background:#f4c24d}.s-flying{background:#9dc9a4}
+.act{width:100%;padding:0 8px;white-space:nowrap;border-radius:8px;background:rgba(244,213,141,.14);color:var(--digit);border:1px solid rgba(244,213,141,.45);font:700 19px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em;transition:background .15s}
+.act:hover{background:rgba(244,213,141,.24)}
+.act:active{transform:translateY(1px)}
+.act.go-boarding{border-color:#f4c24d;color:#f4c24d}
+.act.go-flying{background:#f4c24d;border-color:#f4c24d;color:#2a1d12}
+.act.go-flying:hover{background:#f7cf6d}
+.act.go-landed{background:#9dc9a4;border-color:#9dc9a4;color:#1d2a1f}
+.act.go-landed:hover{background:#b1d6b7}
+.empty{padding:22px 0;color:#cdb98c;border-top:1px solid rgba(244,213,141,.2)}
+.sign-day{color:var(--digit);font:500 20px "Barlow Condensed",sans-serif}
+.dayhead{display:flex;align-items:center;gap:10px;padding:14px 0 4px;font:700 24px "Barlow Condensed",sans-serif;color:var(--digit);border-top:1px solid rgba(244,213,141,.2)}
+.dayhead em{font:700 15px "Barlow Condensed",sans-serif;font-style:normal;background:var(--digit);color:#2a1d12;border-radius:999px;padding:1px 10px}
+.flights > .dayhead:first-child{border-top:0}
+.dayhead + .f{border-top:0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.days button{display:grid;padding:4px 2px;min-height:52px;line-height:1.2;font-weight:500}
+.days small{font-size:12px;color:var(--muted)}
+.tools{display:flex;gap:6px;margin-left:auto}
+.mini{background:transparent;color:#cdb98c;border:1px solid rgba(244,213,141,.35);padding:0 12px;font-size:15px}
+.mini:focus-visible{outline-color:var(--digit)}
+.logbtn{width:100%;min-height:52px;font:700 20px "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.log{list-style:none;margin:12px 0 0;padding:0}
+.log-empty{color:var(--muted);padding:16px 0}
+.le{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 10px}
+.le-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lnum{font:700 26px/1.1 "Barlow Condensed",sans-serif}
+.out{font:700 16px "Barlow Condensed",sans-serif;border-radius:999px;padding:2px 12px;color:#2a1d12}
+.out-landed{background:#9dc9a4}.out-cancelled{background:#e0a58f}
+.out-ontime{background:#cfe3c9}.out-late{background:#f0b39f}
+
+/* on time / late tag */
+.tag{text-align:center;font:700 17px/1.1 "Barlow Condensed",sans-serif;color:#9dc9a4}
+.tag.late{color:#ff9f86}
+.f.is-late .tm{color:#ffb8a3}
+
+/* flights leaving within the hour glow */
+.f.soon{margin:0 -10px;padding:12px 10px;border-radius:10px;background:rgba(244,213,141,.08);animation:glow 2.6s ease-in-out infinite}
+.f.soon .tm,.f.soon .sub,.f.soon .leg .c{text-shadow:0 0 6px rgba(255,214,130,.95),0 0 16px rgba(255,190,90,.6)}
+.f.soon + .f{border-top-color:transparent}
+@keyframes glow{0%,100%{box-shadow:0 0 0 1px rgba(244,213,141,.35),0 0 10px rgba(255,190,90,.12)}50%{box-shadow:0 0 0 1px rgba(244,213,141,.7),0 0 26px rgba(255,190,90,.4)}}
+.lat{margin-left:auto;color:var(--muted);font-size:14px}
+.ll{font:700 21px/1.4 "Barlow Condensed",sans-serif;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ll .ar{color:var(--muted);width:18px;text-align:center}
+.ll .lc{background:var(--board);border-radius:6px;padding:0 7px;font-size:18px}
+.lsub{color:var(--muted);font-size:14px;margin-top:2px}
+.logdots{display:flex;margin-top:6px}
+.logdots .dotc{box-shadow:0 0 0 2px var(--panel);border-color:rgba(128,110,90,.7)}
+@media (max-width:560px){
+  .f{grid-template-columns:minmax(0,1fr) 112px;gap:6px 10px}
+  .leg .tm{font-size:26px;min-width:58px}
+  .t{font-size:28px}
+  .leg{font-size:20px}
+  .act{font-size:17px;line-height:1.05;padding:6px 4px;white-space:normal}
+  .leg{flex-wrap:wrap;row-gap:0}
+  .leg .nm{flex-basis:100%;padding-left:28px;font-size:17px;line-height:1.15;margin-bottom:4px}
+  .pill{min-width:0}
+}
+
+@media (orientation:landscape) and (min-width:700px){
+  main{padding:24px 28px 32px}
+  .layout{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start}
+  .board{padding:24px 18px 20px}
+  .time{gap:8px}
+  .flap{width:min(6.3vw,15vh);font-size:min(8vw,19vh)}
+  .colon{font-size:min(5.2vw,13vh)}
+  .board-head{font-size:18px}
+  .board-head .day{font-size:24px}
+  .rate{font-size:18px}
+  .sign{min-height:70vh}
+}
+/* old-sign flicker */
+@keyframes flicker{0%{filter:none}6%{filter:brightness(.35)}10%{filter:none}18%{filter:brightness(.6)}21%{filter:none}52%{filter:none}55%{filter:brightness(.3)}60%{filter:brightness(.8)}64%{filter:none}100%{filter:none}}
+.flicker{animation:flicker .9s steps(1,end)}
+@media (prefers-reduced-motion:reduce){.flap.flip span,.flicker,.f.soon{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Airport game clock</h1>
+    <button class="gear" id="openSettings" type="button" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      Settings
+    </button>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <div class="board" role="timer" aria-live="off">
+        <div class="board-head"><span>Local time</span><span class="day" id="day">Day 1</span></div>
+        <div class="time" id="time" aria-label="Game time">
+          <div class="flap"><span>0</span></div><div class="flap"><span>6</span></div>
+          <div class="colon" id="colon">:</div>
+          <div class="flap"><span>0</span></div><div class="flap"><span>0</span></div>
+        </div>
+        <p class="rate" id="rate"></p>
+      </div>
+      <button class="primary schedule" id="schedule" type="button" aria-haspopup="dialog">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Schedule flight
+      </button>
+      <button class="logbtn" id="openLog" type="button" aria-haspopup="dialog">Flight log <span id="logCount"></span></button>
+    </div>
+
+    <div class="sign" aria-labelledby="signTitle">
+      <div class="sign-head"><div><h2 id="signTitle">Departures</h2><div class="sign-day" id="signDay"></div></div><span id="count"></span></div>
+      <ul class="flights" id="flights"></ul>
+    </div>
+  </div>
+
+  <dialog id="flightDialog" aria-labelledby="flightTitle">
+    <div class="dhead"><div><h2 id="flightTitle">Schedule flight</h2><div class="nowclock" aria-label="Current game time"><span>Now</span><b id="fNow"></b></div></div><div class="row"><button id="closeFlight" type="button">Cancel</button><button class="primary" id="addFlight" type="button">Add flight to board</button></div></div>
+    <p class="err" id="ferr" role="alert"></p>
+    <div class="fgrid">
+     <div class="fcol">
+      <div class="field span2">
+        <label for="fnum">Flight number</label>
+        <input id="fnum" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="3 digits, like 482" style="width:160px">
+      </div>
+      <div class="field combo">
+        <label for="from">Takeoff from</label>
+        <input id="from" type="text" role="combobox" aria-expanded="false" aria-controls="from-list" aria-autocomplete="list" autocomplete="off" placeholder="Type a city or code">
+        <ul id="from-list" role="listbox" aria-label="Takeoff airports" hidden></ul>
+      </div>
+      <div class="field combo">
+        <label for="to">Landing at</label>
+        <input id="to" type="text" role="combobox" aria-expanded="false" aria-controls="to-list" aria-autocomplete="list" autocomplete="off" placeholder="Type a city or code">
+        <ul id="to-list" role="listbox" aria-label="Landing airports" hidden></ul>
+      </div>
+      <div class="field span2">
+        <label id="colorLabel">Person colors (optional, one color per person)</label>
+        <div class="swatches" id="formSwatches" role="group" aria-labelledby="colorLabel"></div>
+      </div>
+     </div>
+     <div class="fcol">
+      <div class="field span2">
+        <label id="dayLabel">Day</label>
+        <div class="days" id="dayPick" role="group" aria-labelledby="dayLabel"></div>
+      </div>
+      <div class="field span2">
+        <label id="tlLabel">Flight time</label>
+        <div class="readouts">
+          <div><span class="rl">Takeoff</span><b id="tOut">07:00</b></div>
+          <div><span class="rl">Landing</span><b id="lOut">08:00</b></div>
+        </div>
+        <div class="tl" id="tl" role="group" aria-labelledby="tlLabel">
+          <div class="tl-ticks" id="ticks"></div>
+          <div class="tl-seg" id="seg1"></div>
+          <div class="tl-seg wrap" id="seg2"></div>
+          <button class="tl-h tk" id="hT" type="button" role="slider" aria-label="Takeoff hour" aria-valuemin="0" aria-valuemax="23">&#8599;</button>
+          <button class="tl-h ld" id="hL" type="button" role="slider" aria-label="Landing hour" aria-valuemin="0" aria-valuemax="23">&#8600;</button>
+        </div>
+        <p class="hint std" id="stdHint"></p>
+        <p class="hint">Drag across the strip to draw a flight. Drag the line to move it, or drag either end to change takeoff or landing.</p>
+      </div>
+      <input id="ttime" type="hidden"><input id="ltime" type="hidden">
+      <div class="span2 dur" id="dur"></div>
+     </div>
+    </div>
+  </dialog>
+
+  <dialog id="cancelDialog" aria-labelledby="cancelTitle">
+    <div class="dhead"><h2 id="cancelTitle">Cancel flight?</h2></div>
+    <p id="cancelText"></p>
+    <div class="row" style="justify-content:flex-end"><button id="keepFlight" type="button">Keep flight</button><button class="primary" id="doCancel" type="button">Cancel flight</button></div>
+  </dialog>
+
+  <dialog id="logDialog" aria-labelledby="logTitle" style="width:min(94vw,720px)">
+    <div class="dhead"><h2 id="logTitle">Flight log</h2><div class="row"><button id="clearLog" type="button">Clear log</button><button class="primary" id="closeLog" type="button">Close</button></div></div>
+    <ul class="log" id="logList"></ul>
+  </dialog>
+
+  <dialog id="colorDialog" aria-labelledby="colorTitle">
+    <div class="dhead"><h2 id="colorTitle">Person colors</h2><button class="primary" id="closeColor" type="button">Done</button></div>
+    <p class="hint">Tap a color to add it or remove it. Each color is one person on the flight.</p>
+    <div class="swatches" id="boardSwatches"></div>
+  </dialog>
+
+  <dialog id="timesDialog" aria-labelledby="timesTitle" style="width:min(94vw,620px)">
+    <div class="dhead"><h2 id="timesTitle">Standard flight times</h2><button class="primary" id="closeTimes" type="button">Done</button></div>
+    <p class="hint">The same time is used in both directions. Leave a route on "Not set" to pick its times by hand.</p>
+    <ul class="pairs" id="timesList"></ul>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <div class="dhead"><h2 id="settingsTitle">Settings</h2><button id="closeSettings" type="button">Close</button></div>
+    <section>
+      <h2>Game speed</h2>
+      <label for="sph">Real seconds per game hour</label>
+      <div class="row">
+        <input id="sph" type="number" min="1" max="7200" step="1" inputmode="numeric" value="60">
+        <button class="primary" id="apply" type="button">Apply speed</button>
+      </div>
+      <div class="row presets" id="presets"></div>
+      <p class="hint" id="hint"></p>
+    </section>
+    <section>
+      <h2>Clock</h2>
+      <div class="row">
+        <button id="toggle" type="button">Pause</button>
+        <select id="setDay" aria-label="Day to set" style="width:150px"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select>
+        <input id="setTime" type="time" value="06:00" aria-label="Game time to set">
+        <button id="set" type="button">Set time</button>
+      </div>
+      <p class="hint">Pick a day and time, then tap Set time. The week starts on Monday.</p>
+    </section>
+    <section>
+      <h2>Standard flight times</h2>
+      <p class="hint" style="margin:0 0 10px">Set how long each route takes. When you pick two airports, the schedule form fills in the landing time.</p>
+      <div class="row"><button id="openTimes" type="button">Edit flight times</button><span class="hint" id="timesCount" style="margin:0"></span></div>
+    </section>
+    <section>
+      <h2>Look</h2>
+      <div class="row"><button id="fxFlicker" type="button" aria-pressed="true">Sign flicker</button></div>
+      <p class="hint">Every so often a sign or a line on the board flickers like an old airport display.</p>
+    </section>
+    <section>
+      <h2>Sound</h2>
+      <div class="row">
+        <button id="sndOn" type="button" aria-pressed="true">Sound on</button>
+        <button id="sndTick" type="button" aria-pressed="true">Clock ticking</button>
+        <button id="sndTest" type="button">Test sound</button>
+      </div>
+      <label for="sndVol" style="margin-top:12px">Volume</label>
+      <input id="sndVol" type="range" min="0" max="100" step="5" value="60">
+      <p class="hint">You'll hear the board flap when it changes, a quiet tick each game minute, a chime every new hour, a longer chime at midnight, and a call when a flight's takeoff or landing time arrives.</p>
+    </section>
+  </dialog>
+</main>
+
+<script>
+(function(){
+  /* ---------- Airport list: edit this to match your game ---------- */
+  var AIRPORTS = [
+    {code:"BLK", city:"Greenblank Hub", name:""},
+    {code:"PLC", city:"Greenpillow Couchland Port", name:""},
+    {code:"PLS", city:"Greenpillow Sofaland Port", name:""},
+    {code:"BNC", city:"Greenbench Airway", name:""},
+    {code:"PLT", city:"Greenplate High Air Travel", name:""},
+    {code:"PLO", city:"Greenpillow Office Air", name:""},
+    {code:"PLB", city:"Greenpillow Bed Skyway", name:""}
+  ];
+  var COLORS = [
+    {n:"Red",c:"#d64545"},{n:"Orange",c:"#e8803a"},{n:"Amber",c:"#e6b422"},{n:"Lime",c:"#9bbf3b"},
+    {n:"Green",c:"#3f9d5a"},{n:"Teal",c:"#2a9d8f"},{n:"Cyan",c:"#35a7c9"},{n:"Sky",c:"#6aa6dd"},
+    {n:"Blue",c:"#3a67c9"},{n:"Indigo",c:"#5a4fcf"},{n:"Purple",c:"#8e4fc0"},{n:"Magenta",c:"#c24cb0"},
+    {n:"Pink",c:"#ec7aa5"},{n:"Rose",c:"#b83b5e"},{n:"Maroon",c:"#7a2330"},{n:"Brown",c:"#8a5a3b"},
+    {n:"Tan",c:"#c9a272"},{n:"Olive",c:"#7a7a2e"},{n:"Slate",c:"#6b7a8f"},{n:"Gray",c:"#a3a3a3"},
+    {n:"White",c:"#f5f0e4"},{n:"Black",c:"#1a1613"}
+  ];
+
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function colorName(c){ for (var i=0;i<COLORS.length;i++) if (COLORS[i].c===c) return COLORS[i].n; return "No color"; }
+  function hhmm(mins){
+    mins = ((mins % 1440) + 1440) % 1440;
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+  }
+  function toMin(v){ var p = v.split(":"); return parseInt(p[0],10) * 60 + parseInt(p[1],10); }
+  var DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  var lastToday = -1;
+  function todayIdx(){ return ((Math.floor(gameMinutes(Date.now()) / 1440) % 7) + 7) % 7; }
+
+  /* ---------- Sound (all synthesized, no files) ---------- */
+  var snd = { on: true, vol: 60, tick: true };
+  try {
+    var ss = JSON.parse(localStorage.getItem("airport-clock-sound") || "null");
+    if (ss){ snd.on = ss.on !== false; snd.tick = ss.tick !== false; if (ss.vol >= 0 && ss.vol <= 100) snd.vol = ss.vol; }
+  } catch (e) {}
+  function saveSnd(){ try { localStorage.setItem("airport-clock-sound", JSON.stringify(snd)); } catch (e) {} }
+  var ac = null, master = null, nbuf = null;
+  function ctx(){
+    try {
+      if (!ac){
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ac = new C(); master = ac.createGain(); master.connect(ac.destination);
+      }
+      if (ac.state === "suspended") ac.resume();
+      master.gain.value = Math.pow(snd.vol / 100, 1.6);
+    } catch (e) { return null; }
+    return ac;
+  }
+  /* Browsers only allow sound after a tap, so wake the audio on the first one */
+  document.addEventListener("pointerdown", function(){ ctx(); }, true);
+  document.addEventListener("keydown", function(){ ctx(); }, true);
+  function noise(c){
+    if (!nbuf){
+      nbuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      var d = nbuf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return nbuf;
+  }
+  function click(c, t, gain, freq, dur){
+    var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noise(c); f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.5;
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master);
+    s.start(t, Math.random() * 0.8); s.stop(t + dur + 0.02);
+  }
+  function tone(c, t, freq, dur, gain, type){
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function bell(c, t, f, dur, gain){
+    tone(c, t, f, dur, gain); tone(c, t, f * 2.76, dur * 0.5, gain * 0.22); tone(c, t, f * 5.4, dur * 0.25, gain * 0.07);
+  }
+  function whoosh(c, t, dur, f0, f1, gain){
+    var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noise(c); s.loop = true; f.type = "bandpass"; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.05);
+  }
+  var SFX = {
+    /* quiet clock tick each game minute */
+    tick: function(c, t){ click(c, t, 0.10, 3800, 0.025); click(c, t + 0.012, 0.05, 1200, 0.02); },
+    /* split-flap clatter when the departures board changes */
+    flap: function(c, t){ for (var i = 0; i < 16; i++) click(c, t + i * 0.032 + Math.random() * 0.012, 0.32, 1500 + Math.random() * 2200, 0.035); },
+    /* "ding-dong" on every new hour */
+    hour: function(c, t){ bell(c, t, 784, 1.4, 0.32); bell(c, t + 0.5, 622, 1.9, 0.32); },
+    /* four-note chime when a new day starts at midnight */
+    day: function(c, t){ [523, 659, 784, 1047].forEach(function(f, i){ bell(c, t + i * 0.38, f, 1.8, 0.28); }); },
+    /* three-tone PA chime when boarding starts */
+    boarding: function(c, t){ [587, 740, 880].forEach(function(f, i){ bell(c, t + i * 0.32, f, 1.5, 0.28); }); },
+    /* jet whoosh on takeoff */
+    takeoff: function(c, t){ whoosh(c, t, 2.2, 250, 3200, 0.55); tone(c, t, 70, 2.0, 0.12, "triangle"); },
+    /* falling whoosh and a touchdown thump on landing */
+    landed: function(c, t){ whoosh(c, t, 1.4, 2200, 300, 0.45); click(c, t + 1.25, 0.7, 140, 0.3); },
+    /* low two-note buzz when a flight is cancelled */
+    cancel: function(c, t){ tone(c, t, 220, 0.2, 0.09, "square"); tone(c, t + 0.24, 165, 0.35, 0.09, "square"); },
+    /* attention call when a flight's takeoff time arrives */
+    due: function(c, t){ [880, 1175, 880, 1175].forEach(function(f, i){ bell(c, t + i * 0.2, f, 0.6, 0.22); }); },
+    /* faint electrical buzz when a sign flickers */
+    buzz: function(c, t){ tone(c, t, 120, 0.12, 0.025, "sawtooth"); tone(c, t + 0.49, 120, 0.1, 0.02, "sawtooth"); click(c, t + 0.05, 0.06, 4000, 0.02); },
+    /* softer call when a flying flight's landing time arrives */
+    arrive: function(c, t){ bell(c, t, 1047, 1.0, 0.22); bell(c, t + 0.28, 784, 1.4, 0.22); }
+  };
+  function play(name, delay){
+    if (!snd.on) return;
+    var c = ctx();
+    if (!c || c.state !== "running") return;
+    try { SFX[name](c, c.currentTime + 0.02 + (delay || 0)); } catch (e) {}
+  }
+  function paintSnd(){
+    $("sndOn").setAttribute("aria-pressed", String(snd.on));
+    $("sndOn").textContent = snd.on ? "Sound on" : "Sound off";
+    $("sndTick").setAttribute("aria-pressed", String(snd.tick));
+    $("sndVol").value = snd.vol;
+  }
+  function toggleSnd(){ snd.on = !snd.on; saveSnd(); paintSnd(); if (snd.on) play("hour"); }
+  $("sndOn").addEventListener("click", toggleSnd);
+  $("sndTick").addEventListener("click", function(){ snd.tick = !snd.tick; saveSnd(); paintSnd(); if (snd.tick) play("tick"); });
+  $("sndTest").addEventListener("click", function(){ play("hour"); });
+  $("sndVol").addEventListener("input", function(){ snd.vol = parseInt(this.value, 10); saveSnd(); ctx(); });
+  $("sndVol").addEventListener("change", function(){ play("tick"); });
+  paintSnd();
+
+  /* ---------- Sign flicker ---------- */
+  var fx = { flicker: true };
+  try { var fs = JSON.parse(localStorage.getItem("airport-clock-fx") || "null"); if (fs) fx.flicker = fs.flicker !== false; } catch (e) {}
+  function paintFx(){ $("fxFlicker").setAttribute("aria-pressed", String(fx.flicker)); }
+  $("fxFlicker").addEventListener("click", function(){
+    fx.flicker = !fx.flicker;
+    try { localStorage.setItem("airport-clock-fx", JSON.stringify(fx)); } catch (e) {}
+    paintFx();
+  });
+  paintFx();
+  function flickerOnce(){
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (fx.flicker && !calm && !document.hidden){
+      var pool = [$("signTitle"), $("time"), $("day")].concat([].slice.call(document.querySelectorAll("#flights .f, #flights .dayhead, #flights .empty")));
+      var el = pool[Math.floor(Math.random() * pool.length)];
+      el.classList.remove("flicker"); void el.offsetWidth; el.classList.add("flicker");
+      setTimeout(function(){ el.classList.remove("flicker"); }, 1000);
+      play("buzz");
+    }
+    setTimeout(flickerOnce, 6000 + Math.random() * 14000);
+  }
+  setTimeout(flickerOnce, 4000);
+
+  /* ---------- Clock ---------- */
+  var DEFAULT_SPH = 60;
+  var state = { sph: DEFAULT_SPH, base: 6*60, anchor: Date.now(), running: true };
+  try {
+    var saved = parseFloat(localStorage.getItem("airport-clock-sph"));
+    if (saved >= 1 && saved <= 7200) state.sph = saved;
+  } catch (e) {}
+
+  var flaps = document.querySelectorAll(".flap");
+  var shown = ["","","",""];
+
+  function gameMinutes(now){
+    return state.base + (state.running ? (now - state.anchor) / 1000 * (60 / state.sph) : 0);
+  }
+  function reanchor(){ var now = Date.now(); state.base = gameMinutes(now); state.anchor = now; }
+  function fmtSec(n){ return (Math.round(n * 100) / 100).toString(); }
+
+  var lastMin = null;
+  function crossed(target, prev, now){
+    var W = 10080, a = ((target - prev) % W + W) % W;
+    return a > 0 && a <= now - prev;
+  }
+  function clockSounds(total){
+    var prev = lastMin;
+    lastMin = total;
+    if (prev === null || !state.running) return;
+    var diff = total - prev;
+    if (diff <= 0 || diff > 90) return;
+    var chimed = true;
+    if (Math.floor(total / 1440) !== Math.floor(prev / 1440)) play("day");
+    else if (Math.floor(total / 60) !== Math.floor(prev / 60)) play("hour");
+    else { chimed = false; if (snd.tick && diff <= 3) play("tick"); }
+    var due = false, arrive = false;
+    flights.forEach(function(f){
+      if (f.status !== "flying" && crossed(f.day * 1440 + f.takeoff, prev, total)) due = true;
+      if (f.status === "flying" && crossed(f.day * 1440 + f.landing, prev, total)) arrive = true;
+    });
+    if (due) play("due", chimed ? 1.6 : 0);
+    else if (arrive) play("arrive", chimed ? 1.6 : 0);
+  }
+
+  function render(){
+    var now = Date.now();
+    var total = Math.floor(gameMinutes(now));
+    clockSounds(total);
+    var day = Math.floor(total / 1440) + 1;
+    var h = Math.floor(total / 60) % 24;
+    var m = total % 60;
+    var digits = [Math.floor(h/10), h%10, Math.floor(m/10), m%10].map(String);
+    for (var i = 0; i < 4; i++){
+      if (digits[i] !== shown[i]){
+        var f = flaps[i];
+        f.firstElementChild.textContent = digits[i];
+        if (shown[i] !== ""){ f.classList.remove("flip"); void f.offsetWidth; f.classList.add("flip"); }
+        shown[i] = digits[i];
+      }
+    }
+    var di = ((day - 1) % 7 + 7) % 7;
+    $("day").textContent = DAYS[di];
+    var nowTxt = DAYS[di] + " " + digits[0] + digits[1] + ":" + digits[2] + digits[3] + (state.running ? "" : " (paused)");
+    if ($("fNow").textContent !== nowTxt) $("fNow").textContent = nowTxt;
+    if (di !== lastToday){ lastToday = di; renderFlights(); } else liveFlights();
+    $("colon").classList.toggle("off", !state.running);
+    $("rate").textContent = state.running ? "1 game hour = " + fmtSec(state.sph) + " real seconds" : "Paused";
+    $("hint").textContent = "1 game minute = " + fmtSec(state.sph / 60) + " real seconds. A full game day takes " + fmtSec(state.sph * 24 / 60) + " real minutes.";
+    var pressed = document.querySelectorAll("#presets button");
+    for (var j = 0; j < pressed.length; j++){
+      pressed[j].setAttribute("aria-pressed", String(parseFloat(pressed[j].dataset.v) === state.sph));
+    }
+    $("toggle").textContent = state.running ? "Pause" : "Resume";
+  }
+
+  function setSph(v){
+    if (!(v >= 1 && v <= 7200)) { $("sph").value = state.sph; return; }
+    reanchor();
+    state.sph = v;
+    $("sph").value = v;
+    try { localStorage.setItem("airport-clock-sph", String(v)); } catch (e) {}
+    render();
+  }
+
+  [[30,"30 s"],[60,"60 s"],[120,"2 min"],[300,"5 min"],[3600,"Real time"]].forEach(function(p){
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = p[1]; b.dataset.v = p[0];
+    b.addEventListener("click", function(){ setSph(p[0]); });
+    $("presets").appendChild(b);
+  });
+
+  $("sph").value = state.sph;
+  $("apply").addEventListener("click", function(){ setSph(parseFloat($("sph").value)); });
+  $("sph").addEventListener("keydown", function(e){ if (e.key === "Enter") setSph(parseFloat($("sph").value)); });
+  $("toggle").addEventListener("click", function(){ reanchor(); state.running = !state.running; render(); });
+  $("set").addEventListener("click", function(){
+    var v = $("setTime").value;
+    if (!v) return;
+    var now = Date.now();
+    var day = Math.floor(gameMinutes(now) / 1440);
+    day = Math.floor(day / 7) * 7 + parseInt($("setDay").value, 10);
+    state.base = day * 1440 + toMin(v);
+    state.anchor = now;
+    lastMin = null;
+    render();
+  });
+
+  var dlg = $("settings");
+  $("openSettings").addEventListener("click", function(){ dlg.showModal(); });
+  $("closeSettings").addEventListener("click", function(){ dlg.close(); });
+  dlg.addEventListener("click", function(e){ if (e.target === dlg) dlg.close(); });
+
+  /* ---------- Color swatches ---------- */
+  function buildSwatches(box, selected, onChange){
+    box.innerHTML = "";
+    var btns = [];
+    function sync(){ btns.forEach(function(x){ x.b.setAttribute("aria-pressed", String(selected.indexOf(x.c) > -1)); }); }
+    COLORS.forEach(function(o){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "sw";
+      b.style.background = o.c;
+      b.setAttribute("aria-label", o.n);
+      b.title = o.n;
+      b.addEventListener("click", function(){
+        var i = selected.indexOf(o.c);
+        if (i > -1) selected.splice(i, 1); else selected.push(o.c);
+        sync();
+        if (onChange) onChange();
+      });
+      box.appendChild(b);
+      btns.push({b:b, c:o.c});
+    });
+    sync();
+  }
+
+  /* ---------- Airport search combobox ---------- */
+  function makeCombo(input, list, onPick){
+    var chosen = null, active = -1, items = [];
+    function matches(q){
+      q = q.trim().toLowerCase();
+      if (!q) return AIRPORTS.slice();
+      var first = [], rest = [];
+      AIRPORTS.forEach(function(a){
+        var code = a.code.toLowerCase(), city = a.city.toLowerCase(), name = a.name.toLowerCase();
+        if (code.indexOf(q) === 0 || city.indexOf(q) === 0) first.push(a);
+        else if (city.indexOf(q) > -1 || name.indexOf(q) > -1) rest.push(a);
+      });
+      return first.concat(rest);
+    }
+    function close(){ list.hidden = true; input.setAttribute("aria-expanded","false"); input.removeAttribute("aria-activedescendant"); active = -1; }
+    function paint(){
+      list.innerHTML = items.length ? items.map(function(a, i){
+        return '<li role="option" id="' + list.id + '-' + i + '" data-i="' + i + '" aria-selected="' + (i === active) + '">' +
+          '<span class="code">' + esc(a.code) + '</span><span>' + esc(a.city) + '</span><span class="aname">' + esc(a.name) + '</span></li>';
+      }).join("") : '<li class="nomatch" role="presentation">No airport matches that.</li>';
+      list.hidden = false;
+      input.setAttribute("aria-expanded","true");
+      if (active > -1){
+        input.setAttribute("aria-activedescendant", list.id + "-" + active);
+        var el = $(list.id + "-" + active); if (el && el.scrollIntoView) el.scrollIntoView({block:"nearest"});
+      }
+    }
+    function open(){ items = matches(input.value); active = items.length ? 0 : -1; paint(); }
+    function choose(a, user){ chosen = a; input.value = a.city + " (" + a.code + ")"; close(); if (user && onPick) onPick(); }
+    input.addEventListener("input", function(){ chosen = null; open(); });
+    input.addEventListener("focus", function(){ if (!chosen) open(); });
+    input.addEventListener("keydown", function(e){
+      if (e.key === "ArrowDown"){ e.preventDefault(); if (list.hidden) open(); else if (items.length){ active = (active + 1) % items.length; paint(); } }
+      else if (e.key === "ArrowUp"){ e.preventDefault(); if (!list.hidden && items.length){ active = (active - 1 + items.length) % items.length; paint(); } }
+      else if (e.key === "Enter"){ if (!list.hidden && active > -1){ e.preventDefault(); choose(items[active], true); } }
+      else if (e.key === "Escape"){ if (!list.hidden){ e.preventDefault(); e.stopPropagation(); close(); } }
+    });
+    input.addEventListener("blur", function(){ setTimeout(close, 120); });
+    list.addEventListener("mousedown", function(e){ e.preventDefault(); });
+    list.addEventListener("click", function(e){
+      var li = e.target.closest("li[data-i]");
+      if (li) choose(items[parseInt(li.dataset.i, 10)], true);
+    });
+    return {
+      get: function(){
+        if (chosen) return chosen;
+        var q = input.value.trim().toLowerCase();
+        if (!q) return null;
+        var hit = AIRPORTS.filter(function(a){ return a.code.toLowerCase() === q || a.city.toLowerCase() === q; });
+        if (hit.length === 1){ choose(hit[0]); return hit[0]; }
+        return null;
+      },
+      reset: function(){ chosen = null; input.value = ""; close(); },
+      set: function(a){ choose(a); },
+      peek: function(){ return chosen; }
+    };
+  }
+  var fromCombo = makeCombo($("from"), $("from-list"), routePicked);
+  var toCombo = makeCombo($("to"), $("to-list"), routePicked);
+
+  /* ---------- Standard flight times (hours, same both directions) ---------- */
+  var STD = {};
+  try { STD = JSON.parse(localStorage.getItem("airport-clock-times") || "{}") || {}; } catch (e) { STD = {}; }
+  function pairKey(a, b){ return a < b ? a + "-" + b : b + "-" + a; }
+  function stdHours(a, b){ var v = STD[pairKey(a, b)]; return v >= 1 && v <= 23 ? v : 0; }
+  function curStd(){
+    var a = fromCombo.peek(), b = toCombo.peek();
+    return a && b && a.code !== b.code ? stdHours(a.code, b.code) : 0;
+  }
+  function routePicked(){
+    var h = curStd();
+    if (h){ lTick = (tTick + h) % 24; drawTl(); } else updateStdHint();
+  }
+  function updateStdHint(){
+    var a = fromCombo.peek(), b = toCombo.peek(), el = $("stdHint");
+    if (!a || !b || a.code === b.code){ el.textContent = ""; return; }
+    var h = stdHours(a.code, b.code);
+    if (!h){ el.textContent = "No standard flight time for " + a.code + " to " + b.code + " yet. You can add one in Settings."; return; }
+    var cur = (lTick - tTick + 24) % 24;
+    el.innerHTML = "Standard flight time " + esc(a.code) + " to " + esc(b.code) + ": <b>" + h + " h</b>" +
+      (cur !== h ? '<button type="button" id="useStd">Use ' + h + ' h</button>' : " (in use)");
+  }
+  $("stdHint").addEventListener("click", function(e){
+    if (!e.target.closest("#useStd")) return;
+    var h = curStd(); if (h){ lTick = (tTick + h) % 24; drawTl(); }
+  });
+  $("from").addEventListener("input", function(){ updateStdHint(); });
+  $("to").addEventListener("input", function(){ updateStdHint(); });
+  function saveStd(){ try { localStorage.setItem("airport-clock-times", JSON.stringify(STD)); } catch (e) {} }
+  function paintTimes(){
+    var rows = [], set = 0, total = 0;
+    for (var i = 0; i < AIRPORTS.length; i++) for (var j = i + 1; j < AIRPORTS.length; j++){
+      var a = AIRPORTS[i], b = AIRPORTS[j], k = pairKey(a.code, b.code), v = stdHours(a.code, b.code);
+      total++; if (v) set++;
+      var opts = '<option value="0">Not set</option>';
+      for (var hh = 1; hh <= 23; hh++) opts += '<option value="' + hh + '"' + (hh === v ? " selected" : "") + '>' + hh + ' h</option>';
+      rows.push('<li class="pr"><div><span class="codes">' + esc(a.code) + ' &#8644; ' + esc(b.code) + '</span>' +
+        '<span class="aname">' + esc(a.city) + ' and ' + esc(b.city) + '</span></div>' +
+        '<select data-k="' + esc(k) + '" aria-label="Flight time between ' + esc(a.city) + ' and ' + esc(b.city) + '">' + opts + '</select></li>');
+    }
+    $("timesList").innerHTML = rows.join("");
+    $("timesCount").textContent = set + " of " + total + " routes set";
+  }
+  $("timesList").addEventListener("change", function(e){
+    var k = e.target.dataset && e.target.dataset.k; if (!k) return;
+    var v = parseInt(e.target.value, 10);
+    if (v) STD[k] = v; else delete STD[k];
+    saveStd();
+    var set = 0, total = AIRPORTS.length * (AIRPORTS.length - 1) / 2;
+    AIRPORTS.forEach(function(a, i){ AIRPORTS.slice(i + 1).forEach(function(b){ if (stdHours(a.code, b.code)) set++; }); });
+    $("timesCount").textContent = set + " of " + total + " routes set";
+  });
+  var tdlg = $("timesDialog");
+  $("openTimes").addEventListener("click", function(){ paintTimes(); tdlg.showModal(); });
+  $("closeTimes").addEventListener("click", function(){ tdlg.close(); });
+  tdlg.addEventListener("click", function(e){ if (e.target === tdlg) tdlg.close(); });
+  paintTimes();
+
+  /* ---------- Flights ---------- */
+  var nextId = 1;
+  var flights = [];
+  var log = [];
+  var LABEL = { scheduled: "Scheduled", boarding: "Boarding", flying: "Flying" };
+  var NEXT = { scheduled: ["boarding", "Start boarding"], boarding: ["flying", "Take off"], flying: [null, "Landed"] };
+
+  function dotsHtml(f){
+    var cs = f.colors;
+    if (!cs.length) return '<span class="dotc none" aria-hidden="true">+</span>';
+    var show = cs.length > 5 ? cs.slice(0, 4) : cs;
+    var h = show.map(function(c){ return '<span class="dotc" style="background:' + c + '"></span>'; }).join("");
+    if (cs.length > 5) h += '<span class="more">+' + (cs.length - 4) + '</span>';
+    return h;
+  }
+
+  /* Absolute game minute of a takeoff: this week's day and time, or next week's if that was over 12 hours ago */
+  function absTakeoff(day, t){
+    var now = gameMinutes(Date.now());
+    var at = Math.floor(now / 10080) * 10080 + day * 1440 + t;
+    if (at < now - 720) at += 10080;
+    return at;
+  }
+  function landAt(f){ return f.at + (f.landing - f.takeoff); }
+  function durTxt(m){
+    var h = Math.floor(m / 60), r = m % 60;
+    return h ? h + " h" + (r ? " " + r + " min" : "") : r + " min";
+  }
+  /* Update On time / Late and the glow in place, without rebuilding the board */
+  function liveFlights(){
+    var now = gameMinutes(Date.now());
+    flights.forEach(function(f){
+      var row = document.querySelector('#flights .f[data-id="' + f.id + '"]');
+      if (!row) return;
+      var late = Math.floor(now - (f.status === "flying" ? landAt(f) : f.at));
+      var until = f.at - now;
+      row.classList.toggle("soon", f.status !== "flying" && until > 0 && until <= 60);
+      row.classList.toggle("is-late", late >= 1);
+      var tag = row.querySelector(".tag");
+      var txt = late >= 1 ? "Late " + durTxt(late) : "On time";
+      if (tag.textContent !== txt){ tag.textContent = txt; tag.classList.toggle("late", late >= 1); }
+    });
+  }
+
+  function renderFlights(){
+    var td = todayIdx();
+    $("signDay").textContent = "Today is " + DAYS[td];
+    var nowDay = Math.floor(gameMinutes(Date.now()) / 1440);
+    var list = flights.slice().sort(function(a, b){
+      return a.at - b.at;
+    });
+    $("count").textContent = list.length === 1 ? "1 flight" : list.length + " flights";
+    if (!list.length){
+      $("flights").innerHTML = '<li class="empty">No flights on the board. Use Schedule flight to add one.</li>';
+      return;
+    }
+    var prev = -1;
+    $("flights").innerHTML = list.map(function(f){
+      var head = "";
+      var fd = Math.floor(f.at / 1440);
+      if (fd !== prev){
+        prev = fd;
+        var off = fd - nowDay;
+        head = '<li class="dayhead" role="presentation"><span>' + DAYS[f.day] + '</span>' + (off === 0 ? '<em>Today</em>' : off === 1 ? '<em>Tomorrow</em>' : off === -1 ? '<em>Yesterday</em>' : '') + '</li>';
+      }
+      var lands = hhmm(f.landing) + (f.landing >= 1440 ? " " + DAYS[(f.day + 1) % 7] : "");
+      return head + '<li class="f" data-id="' + f.id + '">' +
+        '<div class="route">' +
+          '<div class="leg"><span class="ar" aria-hidden="true">&#8599;</span><span class="sr">Takeoff at </span><b class="tm">' + hhmm(f.takeoff) + '</b><b class="c">' + esc(f.from.code) + '</b><span class="nm">' + esc(f.from.city) + '</span></div>' +
+          '<div class="leg"><span class="ar" aria-hidden="true">&#8600;</span><span class="sr">Landing at </span><b class="tm">' + hhmm(f.landing) + '</b><b class="c">' + esc(f.to.code) + '</b><span class="nm">' + esc(f.to.city) + '</span>' + (f.landing >= 1440 ? '<span class="nd">' + DAYS[(f.day + 1) % 7] + '</span>' : '') + '</div>' +
+          '<div class="meta"><button class="dot" type="button" data-id="' + f.id + '" aria-label="Person colors for flight ' + esc(f.num) + ': ' + (f.colors.length ? f.colors.map(colorName).join(", ") : 'none') + '. Change colors">' + dotsHtml(f) + '</button>' +
+          '<span class="sub">Flight ' + esc(f.num) + '</span>' +
+          '<span class="tools"><button class="mini edit-btn" type="button" data-id="' + f.id + '" aria-label="Edit flight ' + esc(f.num) + '">Edit</button>' +
+          (f.status !== "flying" ? '<button class="mini cancel-btn" type="button" data-id="' + f.id + '" aria-label="Cancel flight ' + esc(f.num) + '">Cancel</button>' : '') + '</span></div>' +
+        '</div>' +
+        '<div class="side"><span class="pill s-' + f.status + '">' + LABEL[f.status] + '</span><span class="tag">On time</span>' +
+        '<button class="act go-' + (NEXT[f.status][0] || "landed") + '" type="button" data-id="' + f.id + '">' + NEXT[f.status][1] + '</button></div>' +
+        '</li>';
+    }).join("");
+    liveFlights();
+  }
+
+  var colorDlg = $("colorDialog");
+  $("closeColor").addEventListener("click", function(){ colorDlg.close(); });
+  colorDlg.addEventListener("click", function(e){ if (e.target === colorDlg) colorDlg.close(); });
+
+  function logFlight(f, outcome, lateBy){
+    log.push({ lateBy: lateBy == null ? null : lateBy, num: f.num, from: f.from, to: f.to, day: f.day, takeoff: f.takeoff, landing: f.landing,
+      colors: f.colors.slice(), outcome: outcome, at: Math.floor(gameMinutes(Date.now())) });
+    renderLog();
+  }
+  function renderLog(){
+    $("logCount").textContent = log.length ? "(" + log.length + ")" : "";
+    if (!log.length){
+      $("logList").innerHTML = '<li class="log-empty">Nothing here yet. Landed and cancelled flights show up here.</li>';
+      return;
+    }
+    $("logList").innerHTML = log.slice().reverse().map(function(e){
+      var d = ((Math.floor(e.at / 1440) % 7) + 7) % 7;
+      var nd = e.landing >= 1440 ? " " + DAYS[(e.day + 1) % 7] : "";
+      var dots = e.colors.map(function(c){ return '<span class="dotc" style="background:' + c + '"></span>'; }).join("");
+      return '<li class="le"><div class="le-top"><b class="lnum">Flight ' + esc(e.num) + '</b>' +
+        '<span class="out out-' + e.outcome.toLowerCase() + '">' + e.outcome + '</span>' +
+        (e.lateBy == null ? '' : e.lateBy > 0 ? '<span class="out out-late">Late ' + durTxt(e.lateBy) + '</span>' : '<span class="out out-ontime">On time</span>') +
+        '<span class="lat">' + DAYS[d] + ' ' + hhmm(e.at) + '</span></div>' +
+        '<div class="ll"><span class="ar" aria-hidden="true">&#8599;</span><span>' + hhmm(e.takeoff) + '</span><b class="lc">' + esc(e.from.code) + '</b><span>' + esc(e.from.city) + '</span></div>' +
+        '<div class="ll"><span class="ar" aria-hidden="true">&#8600;</span><span>' + hhmm(e.landing) + nd + '</span><b class="lc">' + esc(e.to.code) + '</b><span>' + esc(e.to.city) + '</span></div>' +
+        '<div class="lsub">Scheduled for ' + DAYS[e.day] + '</div>' +
+        (dots ? '<div class="logdots">' + dots + '</div>' : '') + '</li>';
+    }).join("");
+  }
+
+  var ldlg = $("logDialog"), cdlg = $("cancelDialog"), cancelId = null, clearArmed = null;
+  $("openLog").addEventListener("click", function(){ renderLog(); ldlg.showModal(); });
+  $("closeLog").addEventListener("click", function(){ ldlg.close(); });
+  ldlg.addEventListener("click", function(e){ if (e.target === ldlg) ldlg.close(); });
+  $("clearLog").addEventListener("click", function(){
+    if (!log.length) return;
+    if (!clearArmed){
+      $("clearLog").textContent = "Tap again to clear";
+      clearArmed = setTimeout(function(){ clearArmed = null; $("clearLog").textContent = "Clear log"; }, 4000);
+      return;
+    }
+    clearTimeout(clearArmed); clearArmed = null;
+    $("clearLog").textContent = "Clear log";
+    log.length = 0;
+    renderLog();
+  });
+
+  function askCancel(id){
+    var f = flights.filter(function(x){ return x.id === id; })[0];
+    if (!f) return;
+    cancelId = id;
+    $("cancelTitle").textContent = "Cancel flight " + f.num + "?";
+    $("cancelText").textContent = f.from.city + " to " + f.to.city + ". It will move to the flight log as cancelled.";
+    cdlg.showModal();
+  }
+  $("keepFlight").addEventListener("click", function(){ cdlg.close(); });
+  $("doCancel").addEventListener("click", function(){
+    for (var i = 0; i < flights.length; i++){
+      if (flights[i].id === cancelId){ logFlight(flights[i], "Cancelled"); flights.splice(i, 1); break; }
+    }
+    cancelId = null;
+    cdlg.close();
+    renderFlights();
+    play("cancel");
+    play("flap", 0.6);
+  });
+
+  $("flights").addEventListener("click", function(e){
+    var dot = e.target.closest(".dot");
+    if (dot){
+      var id = parseInt(dot.dataset.id, 10);
+      var fl = flights.filter(function(x){ return x.id === id; })[0];
+      if (!fl) return;
+      $("colorTitle").textContent = "Flight " + fl.num + " person colors";
+      buildSwatches($("boardSwatches"), fl.colors, renderFlights);
+      colorDlg.showModal();
+      return;
+    }
+    var eb = e.target.closest(".edit-btn");
+    if (eb){ openFlightForm(parseInt(eb.dataset.id, 10)); return; }
+    var cb = e.target.closest(".cancel-btn");
+    if (cb){ askCancel(parseInt(cb.dataset.id, 10)); return; }
+    var b = e.target.closest(".act");
+    if (!b) return;
+    var fid = parseInt(b.dataset.id, 10);
+    for (var i = 0; i < flights.length; i++){
+      if (flights[i].id === fid){
+        var nx = NEXT[flights[i].status][0];
+        if (nx) flights[i].status = nx; else { logFlight(flights[i], "Landed", Math.max(0, Math.floor(gameMinutes(Date.now()) - landAt(flights[i])))); flights.splice(i, 1); }
+        play("flap");
+        play(nx === "boarding" ? "boarding" : nx === "flying" ? "takeoff" : "landed", 0.55);
+        break;
+      }
+    }
+    renderFlights();
+  });
+
+  /* ---------- Schedule form ---------- */
+  /* ---------- Hour timeline ---------- */
+  var tl = $("tl"), seg1 = $("seg1"), seg2 = $("seg2"), hT = $("hT"), hL = $("hL");
+  var tTick = 7, lTick = 8, drag = null;
+  (function(){
+    var ti = $("ticks");
+    for (var i = 0; i < 24; i++){
+      var d = document.createElement("div");
+      d.className = "tk-i" + (i % 3 === 0 ? " m3" : "");
+      d.style.left = ((i + 0.5) / 24 * 100) + "%";
+      d.innerHTML = "<span>" + (i < 10 ? "0" : "") + i + "</span>";
+      ti.appendChild(d);
+    }
+  })();
+  function pct(i){ return (i + 0.5) / 24 * 100; }
+  function drawTl(){
+    hT.style.left = pct(tTick) + "%";
+    hL.style.left = pct(lTick) + "%";
+    hT.setAttribute("aria-valuenow", tTick); hT.setAttribute("aria-valuetext", hhmm(tTick * 60));
+    hL.setAttribute("aria-valuenow", lTick); hL.setAttribute("aria-valuetext", hhmm(lTick * 60));
+    $("tOut").textContent = hhmm(tTick * 60);
+    $("lOut").textContent = hhmm(lTick * 60);
+    $("ttime").value = hhmm(tTick * 60);
+    $("ltime").value = hhmm(lTick * 60);
+    if (lTick > tTick){
+      seg1.style.left = pct(tTick) + "%"; seg1.style.width = (pct(lTick) - pct(tTick)) + "%";
+      seg2.style.display = "none";
+    } else {
+      seg1.style.left = pct(tTick) + "%"; seg1.style.width = (100 - pct(tTick)) + "%";
+      seg2.style.display = "block"; seg2.style.left = "0"; seg2.style.width = pct(lTick) + "%";
+    }
+    updateDur();
+    updateStdHint();
+  }
+  function tickAt(e){
+    var r = tl.getBoundingClientRect();
+    var i = Math.round((e.clientX - r.left) / r.width * 24 - 0.5);
+    return Math.max(0, Math.min(23, i));
+  }
+  tl.addEventListener("pointerdown", function(e){
+    var i = tickAt(e);
+    if (e.target.closest("#hT")) drag = { mode: "t" };
+    else if (e.target.closest("#hL")) drag = { mode: "l" };
+    else if (e.target.closest(".tl-seg")) drag = { mode: "move", i0: i, t0: tTick, dur: (lTick - tTick + 24) % 24 };
+    else { tTick = i; lTick = (i + 1) % 24; drag = { mode: "new", anchor: i }; }
+    try { tl.setPointerCapture(e.pointerId); } catch (err) {}
+    drawTl();
+    e.preventDefault();
+  });
+  tl.addEventListener("pointermove", function(e){
+    if (!drag) return;
+    var i = tickAt(e);
+    if (drag.mode === "new") lTick = (i === drag.anchor) ? (i + 1) % 24 : i;
+    else if (drag.mode === "t"){ var sh = curStd(); if (sh){ tTick = i; lTick = (i + sh) % 24; } else if (i !== lTick) tTick = i; }
+    else if (drag.mode === "l"){ if (i !== tTick) lTick = i; }
+    else { tTick = (((drag.t0 + i - drag.i0) % 24) + 24) % 24; lTick = (tTick + drag.dur) % 24; }
+    drawTl();
+  });
+  function endDrag(){ drag = null; }
+  tl.addEventListener("pointerup", endDrag);
+  tl.addEventListener("pointercancel", endDrag);
+  [hT, hL].forEach(function(h){
+    h.addEventListener("keydown", function(e){
+      var d = (e.key === "ArrowRight" || e.key === "ArrowUp") ? 1 : (e.key === "ArrowLeft" || e.key === "ArrowDown") ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      if (h === hT){ var nt = (tTick + d + 24) % 24, sh = curStd(); if (sh){ tTick = nt; lTick = (nt + sh) % 24; } else if (nt !== lTick) tTick = nt; }
+      else { var nl = (lTick + d + 24) % 24; if (nl !== tTick) lTick = nl; }
+      drawTl();
+    });
+  });
+
+  var fdlg = $("flightDialog");
+  var formColors = [];
+  var fDay = 0;
+  function paintDayPick(){
+    var box = $("dayPick"), td = todayIdx();
+    box.innerHTML = "";
+    DAYS.forEach(function(name, i){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = "<span>" + name.slice(0, 3) + "</span><small>" + (i === td ? "today" : "&nbsp;") + "</small>";
+      b.setAttribute("aria-label", name + (i === td ? ", today" : ""));
+      b.setAttribute("aria-pressed", String(i === fDay));
+      b.addEventListener("click", function(){ fDay = i; paintDayPick(); updateDur(); });
+      box.appendChild(b);
+    });
+  }
+
+  function paintFormSwatches(){
+    buildSwatches($("formSwatches"), formColors);
+  }
+  function updateDur(){
+    var t = $("ttime").value, l = $("ltime").value;
+    if (!t || !l){ $("dur").textContent = ""; return; }
+    var d = (toMin(l) - toMin(t) + 1440) % 1440;
+    if (d === 0){ $("dur").textContent = "Landing time can’t match takeoff time."; return; }
+    var txt = "Flight time " + (d >= 60 ? Math.floor(d / 60) + " h " : "") + (d % 60 ? d % 60 + " min" : "");
+    if (toMin(l) < toMin(t)) txt += ", lands " + DAYS[(fDay + 1) % 7];
+    $("dur").textContent = txt.trim();
+  }
+  $("ttime").addEventListener("input", updateDur);
+  $("ltime").addEventListener("input", updateDur);
+  $("fnum").addEventListener("input", function(){ this.value = this.value.replace(/\D/g, "").slice(0, 3); });
+
+  var editingId = null;
+  function openFlightForm(id){
+    editingId = null;
+    var ef = null;
+    if (id != null) ef = flights.filter(function(x){ return x.id === id; })[0] || null;
+    $("fnum").value = "";
+    fromCombo.reset(); toCombo.reset();
+    var now = Math.floor(gameMinutes(Date.now()));
+    var start = (Math.floor(now / 60) + 1) * 60;
+    tTick = Math.floor(start / 60) % 24;
+    lTick = (tTick + 1) % 24;
+    fDay = ((Math.floor(start / 1440) % 7) + 7) % 7;
+    paintDayPick();
+    formColors = [];
+    paintFormSwatches();
+    if (ef){
+      editingId = ef.id;
+      $("fnum").value = ef.num;
+      fromCombo.set(ef.from); toCombo.set(ef.to);
+      tTick = Math.floor(ef.takeoff / 60) % 24;
+      lTick = Math.floor(ef.landing / 60) % 24;
+      fDay = ef.day;
+      formColors = ef.colors.slice();
+    }
+    $("flightTitle").textContent = ef ? "Edit flight " + ef.num : "Schedule flight";
+    $("addFlight").textContent = ef ? "Save changes" : "Add flight to board";
+    paintDayPick();
+    paintFormSwatches();
+    $("ferr").textContent = "";
+    drawTl();
+    fdlg.showModal();
+    $("fnum").focus();
+  }
+  $("schedule").addEventListener("click", function(){ openFlightForm(null); });
+  $("closeFlight").addEventListener("click", function(){ fdlg.close(); });
+
+  $("addFlight").addEventListener("click", function(){
+    var err = $("ferr");
+    var num = $("fnum").value;
+    if (!/^\d{3}$/.test(num)){ err.textContent = "Flight number must be 3 digits."; $("fnum").focus(); return; }
+    if (flights.some(function(f){ return f.num === num && f.id !== editingId; })){ err.textContent = "Flight " + num + " is already on the board."; $("fnum").focus(); return; }
+    var from = fromCombo.get();
+    if (!from){ err.textContent = "Pick a takeoff airport from the list."; $("from").focus(); return; }
+    var to = toCombo.get();
+    if (!to){ err.textContent = "Pick a landing airport from the list."; $("to").focus(); return; }
+    if (from.code === to.code){ err.textContent = "Takeoff and landing airports must be different."; $("to").focus(); return; }
+    if (!$("ttime").value || !$("ltime").value){ err.textContent = "Set both a takeoff and a landing time."; return; }
+    var t = toMin($("ttime").value), l = toMin($("ltime").value);
+    if (l === t){ err.textContent = "Landing time can’t match takeoff time."; $("ltime").focus(); return; }
+    if (l < t) l += 1440;
+    if (editingId != null){
+      var ef2 = flights.filter(function(x){ return x.id === editingId; })[0];
+      if (ef2){ if (ef2.day !== fDay || ef2.takeoff !== t) ef2.at = absTakeoff(fDay, t); ef2.num = num; ef2.from = from; ef2.to = to; ef2.day = fDay; ef2.takeoff = t; ef2.landing = l; ef2.colors = formColors.slice(); }
+    } else {
+      flights.push({ id: nextId++, at: absTakeoff(fDay, t), num: num, from: from, to: to, day: fDay, takeoff: t, landing: l, status: "scheduled", colors: formColors.slice() });
+    }
+    renderFlights();
+    fdlg.close();
+    play("flap");
+  });
+
+  renderLog();
+  renderFlights();
+  render();
+  setInterval(render, 200);
+})();
+</script>
+</body>
+</html>

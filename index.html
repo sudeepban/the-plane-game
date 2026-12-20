@@ -398,7 +398,14 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
         {code:"PLO", city:"Greenpillow Office Air", name:""},
         {code:"PLB", city:"Greenpillow Bed Skyway", name:""}
       ],
-      times: {} },
+      times: {
+        "BLK-PLC": 1, "BLK-PLS": 2, "BLK-BNC": 2, "BLK-PLT": 1,
+        "BLK-PLO": 3, "BLK-PLB": 3, "PLC-PLS": 1, "BNC-PLC": 1,
+        "PLC-PLT": 1, "PLC-PLO": 2, "PLB-PLC": 3, "BNC-PLS": 1,
+        "PLS-PLT": 2, "PLO-PLS": 1, "PLB-PLS": 3, "BNC-PLT": 2,
+        "BNC-PLO": 1, "BNC-PLB": 4, "PLO-PLT": 3, "PLB-PLT": 2,
+        "PLB-PLO": 4
+      } },
     { id: "beach", name: "Beach House",
       /* Placeholder airports until we play there */
       airports: [

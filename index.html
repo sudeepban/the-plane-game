@@ -96,6 +96,9 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
 .combo ul{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:230px;overflow:auto;z-index:5;box-shadow:0 10px 24px rgba(40,25,10,.3)}
 .combo li{padding:8px 10px;min-height:44px;display:flex;gap:10px;align-items:baseline;border-radius:6px;cursor:pointer}
 .combo li[aria-selected=true]{background:var(--board)}
+.combo li.cur{box-shadow:inset 4px 0 0 var(--accent)}
+.combo input{padding-right:48px}
+.combo .chev{position:absolute;right:1px;top:calc(1.5em + 7px);width:44px;min-height:42px;height:42px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0;background:transparent;color:var(--muted);display:grid;place-items:center}
 .code{font:700 19px "Barlow Condensed",sans-serif;min-width:40px}
 .aname{color:var(--muted);font-size:14px}
 .nomatch{padding:12px 10px;color:var(--muted)}
@@ -719,9 +722,10 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
     function close(){ list.hidden = true; input.setAttribute("aria-expanded","false"); input.removeAttribute("aria-activedescendant"); active = -1; }
     function paint(){
       list.innerHTML = items.length ? items.map(function(a, i){
-        return '<li role="option" id="' + list.id + '-' + i + '" data-i="' + i + '" aria-selected="' + (i === active) + '">' +
+        return '<li role="option" id="' + list.id + '-' + i + '" data-i="' + i + '" aria-selected="' + (i === active) + '"' + (a === picked ? ' class="cur"' : '') + '>' +
           '<span class="code">' + esc(a.code) + '</span><span>' + esc(a.city) + '</span><span class="aname">' + esc(a.name) + '</span></li>';
       }).join("") : '<li class="nomatch" role="presentation">No airport matches that.</li>';
+      [].forEach.call(document.querySelectorAll(".combo ul"), function(u){ if (u !== list) u.hidden = true; });
       list.hidden = false;
       input.setAttribute("aria-expanded","true");
       if (active > -1){
@@ -729,17 +733,45 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
         var el = $(list.id + "-" + active); if (el && el.scrollIntoView) el.scrollIntoView({block:"nearest"});
       }
     }
+    /* picked: the airport chosen before this edit started, kept so a half-typed change can be undone */
+    var picked = null;
     function open(){ items = matches(input.value); active = items.length ? 0 : -1; paint(); }
-    function choose(a, user){ chosen = a; input.value = a.city + " (" + a.code + ")"; close(); if (user && onPick) onPick(); }
-    input.addEventListener("input", function(){ chosen = null; open(); });
-    input.addEventListener("focus", function(){ if (!chosen) open(); });
+    function openAll(){
+      picked = chosen || picked;
+      items = AIRPORTS.slice();
+      active = picked ? Math.max(0, items.indexOf(picked)) : 0;
+      paint();
+      var was = input.value;
+      try { input.select(); } catch (e) {}
+      setTimeout(function(){ if (input.value === was) try { input.select(); } catch (e) {} }, 0);
+    }
+    function choose(a, user){ chosen = a; picked = a; input.value = a.city + " (" + a.code + ")"; close(); if (user && onPick) onPick(); }
+    input.addEventListener("input", function(){ if (chosen) picked = chosen; chosen = null; open(); });
+    input.addEventListener("focus", function(){ if (chosen || !input.value) openAll(); else open(); });
+    input.addEventListener("click", function(){ if (list.hidden) { if (chosen || !input.value) openAll(); else open(); } });
+    var chev = document.createElement("button");
+    chev.type = "button"; chev.className = "chev"; chev.tabIndex = -1;
+    chev.setAttribute("aria-label", "Show all airports");
+    chev.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    input.insertAdjacentElement("afterend", chev);
+    chev.addEventListener("mousedown", function(e){ e.preventDefault(); });
+    chev.addEventListener("click", function(){
+      if (!list.hidden){ close(); return; }
+      input.focus(); openAll();
+    });
     input.addEventListener("keydown", function(e){
       if (e.key === "ArrowDown"){ e.preventDefault(); if (list.hidden) open(); else if (items.length){ active = (active + 1) % items.length; paint(); } }
       else if (e.key === "ArrowUp"){ e.preventDefault(); if (!list.hidden && items.length){ active = (active - 1 + items.length) % items.length; paint(); } }
       else if (e.key === "Enter"){ if (!list.hidden && active > -1){ e.preventDefault(); choose(items[active], true); } }
       else if (e.key === "Escape"){ if (!list.hidden){ e.preventDefault(); e.stopPropagation(); close(); } }
     });
-    input.addEventListener("blur", function(){ setTimeout(close, 120); });
+    input.addEventListener("blur", function(){
+      setTimeout(function(){
+        close();
+        /* Left without picking: keep the earlier airport unless the field was cleared */
+        if (!chosen && picked && input.value.trim()) choose(picked);
+      }, 120);
+    });
     list.addEventListener("mousedown", function(e){ e.preventDefault(); });
     list.addEventListener("click", function(e){
       var li = e.target.closest("li[data-i]");
@@ -754,7 +786,7 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
         if (hit.length === 1){ choose(hit[0]); return hit[0]; }
         return null;
       },
-      reset: function(){ chosen = null; input.value = ""; close(); },
+      reset: function(){ chosen = null; picked = null; input.value = ""; close(); },
       set: function(a){ choose(a); },
       peek: function(){ return chosen; }
     };

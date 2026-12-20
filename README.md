@@ -4,7 +4,9 @@ A game clock and departures board for a tabletop airport game, made for playing 
 
 ## Playing
 
-Open `index.html` in a browser. It needs no install and no server.
+Play it at **https://kiranpie.com/the-plane-game/**, or open `index.html` in a browser. It needs no install and no server.
+
+- **Profiles:** switch between **Katonah** and **Beach House** at the top. Each profile has its own airports, standard flight times, departures board and flight log.
 
 - **Game clock:** a split-flap clock that runs faster than real time. By default, one game hour takes 60 real seconds. Change the speed, pause, or set the day and time in **Settings**.
 - **Schedule flight:** pick a 3-digit flight number, a takeoff and a landing airport, the day, and the flight time, then add the flight to the board. You can tag each flight with person colors, one color per player on board.
@@ -16,27 +18,31 @@ Open `index.html` in a browser. It needs no install and no server.
 
 ## What is saved
 
-Settings stay in the browser on each device: speed, sound, flicker and standard flight times. Flights, the flight log and the clock's position are only kept while the page is open. Reloading the page starts the game over.
+The airports and standard flight times built into `index.html` (see below) are the same on every device. Changes made on screen stay in the browser on that device: speed, sound, flicker, the last profile used, and any route times changed in **Settings**. Flights, the flight log and the clock's position are only kept while the page is open. Reloading the page starts the game over.
 
 ## Customizing
 
-The airports are listed near the top of the script in `index.html`:
+Profiles are listed near the top of the script in `index.html`:
 
 ```js
-var AIRPORTS = [
-  {code:"BLK", city:"Greenblank Hub", name:""},
-  ...
+var PROFILES = [
+  { id: "katonah", name: "Katonah",
+    airports: [ {code:"BLK", city:"Greenblank Hub", name:""}, ... ],
+    times: { "BLK-PLC": 3 } },
+  { id: "beach", name: "Beach House", airports: [ ... ], times: {} }
 ];
 ```
 
-Change the codes and names to match your board. Person colors are in the `COLORS` list right below.
+- **airports:** a 3-letter code and a name for each airport.
+- **times:** standard flight times in whole hours, used in both directions. Each key is the two codes in alphabetical order, joined by a dash.
+- To add a profile, add another entry with its own `id`.
 
-### Making another edition (e.g. a beach house edition)
+The Beach House airports are placeholders for now.
 
-The simplest way is to copy `index.html` into a folder for the edition, such as `editions/beach-house/index.html`, and change its `AIRPORTS` list and title.
+To build on-screen route times into the file, open **Settings → Standard flight times → Edit flight times**, press **Copy times**, and paste the text into that profile's `times`.
 
-Standard flight times are saved by airport code, so an edition with different codes keeps its own set of times. Two editions that use the same codes would share times on the same device.
+Person colors are in the `COLORS` list below `PROFILES`.
 
-## Hosting with GitHub Pages (optional)
+## Hosting
 
-To play from a link on any device, turn on GitHub Pages for this repo in **Settings → Pages**: deploy from the `main` branch, root folder. The game will then be at `https://sudeepban.github.io/the-plane-game/`. Pages may not be available for a private repo on a free plan.
+GitHub Pages serves the `main` branch at https://kiranpie.com/the-plane-game/. Each push to `main` updates the site within a minute or two.

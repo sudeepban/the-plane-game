@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Airport Game Clock</title>
-<meta name="claude:search" content="A tabletop airport game dashboard with a split-flap game clock, a departures sign listing upcoming flights marked scheduled, boarding or flying, and a form to schedule flights with airport search, times and a person color. Plays synthesized sounds: board flaps, clock ticks, hourly chimes and boarding calls, and the signs flicker now and then like an old display. Each flight shows On time or Late, and flights leaving within the hour glow. The scheduling form shows the current game day and time and fills in landing times from standard route times set in Settings. Warm beige departure-board look for tablets.">
+<meta name="claude:search" content="A tabletop airport game dashboard with a split-flap game clock, a departures sign listing upcoming flights marked scheduled, boarding or flying, and a form to schedule flights with airport search, times and a person color. Plays synthesized sounds: board flaps, clock ticks, hourly chimes and boarding calls, and the signs flicker now and then like an old display. Each flight shows On time or Late, and flights leaving within the hour glow. The scheduling form shows the current game day and time and fills in landing times from standard route times set in Settings. Switch between profiles, such as Katonah and Beach House, each with its own airports, route times and board. Warm beige departure-board look for tablets.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap">
 <style>
@@ -25,7 +25,7 @@ body{margin:0;background:var(--page);color:var(--ink);font:400 16px/1.5 Barlow,s
 main{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
 h1{font:700 22px/1.2 "Barlow Condensed",system-ui,sans-serif;margin:8px 0 16px;letter-spacing:.02em}
 h2{font:700 18px/1.2 "Barlow Condensed",sans-serif;margin:0 0 10px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px}
 .layout{display:grid;gap:16px}
 .left{display:grid;gap:14px}
 
@@ -34,12 +34,12 @@ h2{font:700 18px/1.2 "Barlow Condensed",sans-serif;margin:0 0 10px}
 .board-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--amber-dim);font:500 15px "Barlow Condensed",sans-serif;margin-bottom:12px}
 .board-head .day{color:var(--amber);font-weight:700;font-size:18px}
 .time{display:flex;justify-content:center;align-items:center;gap:6px}
-.flap{position:relative;width:min(21vw,86px);aspect-ratio:3/4;background:var(--flap);border-radius:6px;display:grid;place-items:center;
-  font:700 min(25vw,104px)/1 "Barlow Condensed",system-ui,sans-serif;color:var(--digit);box-shadow:inset 0 0 0 1px var(--flap-edge);overflow:hidden;font-variant-numeric:tabular-nums}
+.flap{position:relative;width:min(17vw,86px);aspect-ratio:3/4;background:var(--flap);border-radius:6px;display:grid;place-items:center;
+  font:700 min(20vw,104px)/1 "Barlow Condensed",system-ui,sans-serif;color:var(--digit);box-shadow:inset 0 0 0 1px var(--flap-edge);overflow:hidden;font-variant-numeric:tabular-nums}
 .flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--flap-edge)}
 .flap.flip span{animation:flip .22s ease-out}
 @keyframes flip{from{transform:scaleY(.1);opacity:.4}to{transform:scaleY(1);opacity:1}}
-.colon{color:var(--amber);font:700 min(18vw,72px)/1 "Barlow Condensed",sans-serif;padding:0 2px;transform:translateY(-4px)}
+.colon{color:var(--amber);font:700 min(14vw,72px)/1 "Barlow Condensed",sans-serif;padding:0 2px;transform:translateY(-4px)}
 .colon.off{opacity:.25}
 .rate{margin:14px 0 0;text-align:center;color:var(--amber-dim);font:500 15px "Barlow Condensed",sans-serif}
 
@@ -71,6 +71,11 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
 .nowclock{display:inline-flex;align-items:baseline;gap:8px;margin-top:6px;padding:3px 12px;border-radius:6px;background:var(--flap);color:var(--digit);font:700 20px/1.2 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .nowclock span{font-size:15px;color:#cdb98c}
 .nowclock{white-space:nowrap}
+.profiles{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:0 0 8px}
+.profiles button{white-space:nowrap;border:0;border-radius:0;background:var(--panel);font:700 18px "Barlow Condensed",sans-serif;padding:0 16px}
+.profiles button + button{border-left:1px solid var(--line)}
+.profiles button[aria-pressed=true]{background:var(--accent);color:var(--page);box-shadow:none}
+#timesOut{width:100%;margin-top:10px;font:15px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}
 .pairs{list-style:none;margin:8px 0 0;padding:0}
 .pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .pr .codes{font:700 20px/1.2 "Barlow Condensed",sans-serif}
@@ -224,7 +229,7 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
 <body>
 <main>
   <div class="top">
-    <h1>Airport game clock</h1>
+    <div class="row"><h1>Airport game clock</h1><div class="profiles" id="profiles" role="group" aria-label="Profile"></div></div>
     <button class="gear" id="openSettings" type="button" aria-haspopup="dialog">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       Settings
@@ -327,6 +332,8 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
     <div class="dhead"><h2 id="timesTitle">Standard flight times</h2><button class="primary" id="closeTimes" type="button">Done</button></div>
     <p class="hint">The same time is used in both directions. Leave a route on "Not set" to pick its times by hand.</p>
     <ul class="pairs" id="timesList"></ul>
+    <div class="row" style="margin-top:12px"><button id="copyTimes" type="button">Copy times</button><span class="hint" style="margin:0">Changes here are kept on this device. Send the copied text to Claude to build them into the game for every device.</span></div>
+    <textarea id="timesOut" readonly hidden rows="3" aria-label="Times to send"></textarea>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settingsTitle">
@@ -377,16 +384,39 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
 
 <script>
 (function(){
-  /* ---------- Airport list: edit this to match your game ---------- */
-  var AIRPORTS = [
-    {code:"BLK", city:"Greenblank Hub", name:""},
-    {code:"PLC", city:"Greenpillow Couchland Port", name:""},
-    {code:"PLS", city:"Greenpillow Sofaland Port", name:""},
-    {code:"BNC", city:"Greenbench Airway", name:""},
-    {code:"PLT", city:"Greenplate High Air Travel", name:""},
-    {code:"PLO", city:"Greenpillow Office Air", name:""},
-    {code:"PLB", city:"Greenpillow Bed Skyway", name:""}
+  /* ---------- Profiles: each has its own airports and standard flight times ----------
+     Edit these to match your game. Times are whole hours, used in both directions,
+     keyed by the two airport codes in alphabetical order, like "BLK-PLC": 3. */
+  var PROFILES = [
+    { id: "katonah", name: "Katonah",
+      airports: [
+        {code:"BLK", city:"Greenblank Hub", name:""},
+        {code:"PLC", city:"Greenpillow Couchland Port", name:""},
+        {code:"PLS", city:"Greenpillow Sofaland Port", name:""},
+        {code:"BNC", city:"Greenbench Airway", name:""},
+        {code:"PLT", city:"Greenplate High Air Travel", name:""},
+        {code:"PLO", city:"Greenpillow Office Air", name:""},
+        {code:"PLB", city:"Greenpillow Bed Skyway", name:""}
+      ],
+      times: {} },
+    { id: "beach", name: "Beach House",
+      /* Placeholder airports until we play there */
+      airports: [
+        {code:"DCK", city:"Dock Landing", name:""},
+        {code:"SND", city:"Sandbar Field", name:""},
+        {code:"BWK", city:"Boardwalk Air", name:""},
+        {code:"DUN", city:"Dune Hub", name:""},
+        {code:"PRH", city:"Porch Port", name:""},
+        {code:"DEK", city:"Deck Skyway", name:""}
+      ],
+      times: {} }
   ];
+  var PROFILE = PROFILES[0];
+  try {
+    var savedP = localStorage.getItem("airport-clock-profile");
+    PROFILES.forEach(function(p){ if (p.id === savedP) PROFILE = p; });
+  } catch (e) {}
+  var AIRPORTS = PROFILE.airports;
   var COLORS = [
     {n:"Red",c:"#d64545"},{n:"Orange",c:"#e8803a"},{n:"Amber",c:"#e6b422"},{n:"Lime",c:"#9bbf3b"},
     {n:"Green",c:"#3f9d5a"},{n:"Teal",c:"#2a9d8f"},{n:"Cyan",c:"#35a7c9"},{n:"Sky",c:"#6aa6dd"},
@@ -726,10 +756,22 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
   var toCombo = makeCombo($("to"), $("to-list"), routePicked);
 
   /* ---------- Standard flight times (hours, same both directions) ---------- */
+  /* Built-in times come from PROFILES; changes made on screen are kept on this device and win */
   var STD = {};
-  try { STD = JSON.parse(localStorage.getItem("airport-clock-times") || "{}") || {}; } catch (e) { STD = {}; }
+  function loadStd(){
+    STD = {};
+    try {
+      var raw = localStorage.getItem("airport-clock-times-" + PROFILE.id);
+      if (raw == null && PROFILE.id === "katonah") raw = localStorage.getItem("airport-clock-times");
+      STD = JSON.parse(raw || "{}") || {};
+    } catch (e) { STD = {}; }
+  }
+  loadStd();
   function pairKey(a, b){ return a < b ? a + "-" + b : b + "-" + a; }
-  function stdHours(a, b){ var v = STD[pairKey(a, b)]; return v >= 1 && v <= 23 ? v : 0; }
+  function stdHours(a, b){
+    var k = pairKey(a, b), v = (k in STD) ? STD[k] : PROFILE.times[k];
+    return v >= 1 && v <= 23 ? v : 0;
+  }
   function curStd(){
     var a = fromCombo.peek(), b = toCombo.peek();
     return a && b && a.code !== b.code ? stdHours(a.code, b.code) : 0;
@@ -753,7 +795,20 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
   });
   $("from").addEventListener("input", function(){ updateStdHint(); });
   $("to").addEventListener("input", function(){ updateStdHint(); });
-  function saveStd(){ try { localStorage.setItem("airport-clock-times", JSON.stringify(STD)); } catch (e) {} }
+  function saveStd(){ try { localStorage.setItem("airport-clock-times-" + PROFILE.id, JSON.stringify(STD)); } catch (e) {} }
+  /* Text of the current times, ready to paste into PROFILES */
+  function timesText(){
+    var out = [];
+    AIRPORTS.forEach(function(a, i){ AIRPORTS.slice(i + 1).forEach(function(b){
+      var h = stdHours(a.code, b.code); if (h) out.push('"' + pairKey(a.code, b.code) + '": ' + h);
+    }); });
+    return PROFILE.name + " times: { " + out.join(", ") + " }";
+  }
+  $("copyTimes").addEventListener("click", function(){
+    var t = timesText(), box = $("timesOut");
+    box.value = t; box.hidden = false; box.select();
+    try { navigator.clipboard.writeText(t).then(function(){ $("copyTimes").textContent = "Copied"; setTimeout(function(){ $("copyTimes").textContent = "Copy times"; }, 2000); }, function(){}); } catch (e) {}
+  });
   function paintTimes(){
     var rows = [], set = 0, total = 0;
     for (var i = 0; i < AIRPORTS.length; i++) for (var j = i + 1; j < AIRPORTS.length; j++){
@@ -771,22 +826,24 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
   $("timesList").addEventListener("change", function(e){
     var k = e.target.dataset && e.target.dataset.k; if (!k) return;
     var v = parseInt(e.target.value, 10);
-    if (v) STD[k] = v; else delete STD[k];
+    STD[k] = v;
     saveStd();
     var set = 0, total = AIRPORTS.length * (AIRPORTS.length - 1) / 2;
     AIRPORTS.forEach(function(a, i){ AIRPORTS.slice(i + 1).forEach(function(b){ if (stdHours(a.code, b.code)) set++; }); });
     $("timesCount").textContent = set + " of " + total + " routes set";
   });
   var tdlg = $("timesDialog");
-  $("openTimes").addEventListener("click", function(){ paintTimes(); tdlg.showModal(); });
+  $("openTimes").addEventListener("click", function(){ paintTimes(); $("timesOut").hidden = true; $("timesTitle").textContent = PROFILE.name + " flight times"; tdlg.showModal(); });
   $("closeTimes").addEventListener("click", function(){ tdlg.close(); });
   tdlg.addEventListener("click", function(e){ if (e.target === tdlg) tdlg.close(); });
   paintTimes();
 
   /* ---------- Flights ---------- */
   var nextId = 1;
-  var flights = [];
-  var log = [];
+  var BOARDS = {};
+  PROFILES.forEach(function(p){ BOARDS[p.id] = { flights: [], log: [] }; });
+  var flights = BOARDS[PROFILE.id].flights;
+  var log = BOARDS[PROFILE.id].log;
   var LABEL = { scheduled: "Scheduled", boarding: "Boarding", flying: "Flying" };
   var NEXT = { scheduled: ["boarding", "Start boarding"], boarding: ["flying", "Take off"], flying: [null, "Landed"] };
 
@@ -1127,6 +1184,28 @@ dialog::backdrop{background:rgba(30,20,10,.5)}
     fdlg.close();
     play("flap");
   });
+
+  /* ---------- Profile switch ---------- */
+  function paintProfiles(){
+    $("profiles").innerHTML = PROFILES.map(function(p){
+      return '<button type="button" data-p="' + esc(p.id) + '" aria-pressed="' + (p === PROFILE) + '">' + esc(p.name) + '</button>';
+    }).join("");
+    $("signTitle").textContent = PROFILE.name + " departures";
+    document.title = "Airport Game Clock - " + PROFILE.name;
+  }
+  $("profiles").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-p]");
+    if (!b || b.dataset.p === PROFILE.id) return;
+    PROFILES.forEach(function(p){ if (p.id === b.dataset.p) PROFILE = p; });
+    try { localStorage.setItem("airport-clock-profile", PROFILE.id); } catch (e) {}
+    AIRPORTS = PROFILE.airports;
+    flights = BOARDS[PROFILE.id].flights;
+    log = BOARDS[PROFILE.id].log;
+    loadStd();
+    paintProfiles(); paintTimes(); renderLog(); renderFlights();
+    play("flap");
+  });
+  paintProfiles();
 
   renderLog();
   renderFlights();
